@@ -42,6 +42,8 @@ import com.composables.sfsymbols.monochrome.SFArrowCounterclockwise
 import com.composables.sfsymbols.monochrome.SFExclamationmarkTriangle
 import com.composables.sfsymbols.monochrome.SFSquareOnSquare
 import com.convx.music.R
+import com.convx.music.utils.ProviderPlaybackDenied
+import androidx.compose.ui.platform.LocalUriHandler
 
 @Composable
 fun PlaybackError(
@@ -85,24 +87,18 @@ fun PlaybackError(
     }
     val clipboard = LocalClipboardManager.current
 
-    // Age-restricted content typically returns 403 Forbidden or contains age-related messages
-    val isAgeRestricted = rawErrorMessage.contains("age", ignoreCase = true) ||
-            rawErrorMessage.contains("Sign in to confirm your age", ignoreCase = true) ||
-            rawErrorMessage.contains("LOGIN_REQUIRED", ignoreCase = true) ||
-            rawErrorMessage.contains("confirm your age", ignoreCase = true) ||
-            rawErrorMessage.contains("403", ignoreCase = true) ||
-            rawErrorMessage.contains("Response code: 403", ignoreCase = true) ||
-            // Only a real 403 means age-gated. IO_BAD_HTTP_STATUS on its own
-            // covers 404/429/5xx too, and claiming "age-restricted" for those
-            // sent people chasing the wrong problem.
-            httpStatus == 403
-    
-    val errorMessage = if (isAgeRestricted) {
-        "This app does not support playing age-restricted songs. We are working on fixing this issue."
-    } else {
-        rawErrorMessage
+    val verificationRequired = remember(error) { ProviderPlaybackDenied.find(error) != null }
+    val isAgeRestricted = rawErrorMessage.contains("age-restricted", ignoreCase = true) ||
+        rawErrorMessage.contains("confirm your age", ignoreCase = true) ||
+        rawErrorMessage.contains("AGE_CHECK_REQUIRED", ignoreCase = true) ||
+        rawErrorMessage.contains("AGE_VERIFICATION_REQUIRED", ignoreCase = true)
+    val errorMessage = when {
+        verificationRequired -> stringResource(R.string.provider_verification_required)
+        isAgeRestricted -> "This app does not support playing age-restricted songs."
+        else -> rawErrorMessage
     }
-    
+    val uriHandler = LocalUriHandler.current
+
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -128,7 +124,7 @@ fun PlaybackError(
             style = AppTheme.typography.bodyMedium,
             color = AppTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            maxLines = 3,
+            maxLines = if (verificationRequired) 6 else 3,
             overflow = TextOverflow.Ellipsis
         )
         
@@ -151,7 +147,7 @@ fun PlaybackError(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Button(
-                onClick = retry,
+                onClick = { if (verificationRequired) runCatching { uriHandler.openUri("https://music.youtube.com/") } else retry() },
                 shape = RoundedCornerShape(20.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = AppTheme.colorScheme.primary
@@ -159,7 +155,7 @@ fun PlaybackError(
             ) {
                 SymbolIcon(symbol = sf("SFArrowCounterclockwise"), contentDescription = null, size = 18.dp)
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(text = stringResource(R.string.retry))
+                Text(text = stringResource(if (verificationRequired) R.string.open_official_music else R.string.retry))
             }
 
             TextButton(

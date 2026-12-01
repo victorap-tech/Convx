@@ -230,6 +230,7 @@ import com.convx.music.utils.NetworkConnectivityObserver
 import com.convx.music.utils.ScrobbleManager
 import com.convx.music.utils.SyncUtils
 import com.convx.music.utils.YTPlayerUtils
+import com.convx.music.utils.ProviderPlaybackDenied
 import com.convx.music.constants.StopMusicOnTaskClearKey
 import com.convx.music.utils.dataStore
 import com.convx.music.utils.get
@@ -3106,6 +3107,16 @@ class MusicService :
         logPlayerErrorDetail(error, mediaId)
         Timber.tag(TAG).w(error, "Player error occurred for $mediaId: errorCode=${error.errorCode}, message=${error.message}")
         reportException(error)
+
+        // Keep the player and its error visible; do not retry explicit access denials.
+        if (ProviderPlaybackDenied.find(error) != null) {
+            retryJob?.cancel()
+            waitingForNetworkConnection.value = false
+            player.pause()
+            if (roomPlaybackBridge.jamActive.value) stopJamAudio()
+            Toast.makeText(this, getString(R.string.provider_verification_required), Toast.LENGTH_LONG).show()
+            return
+        }
 
         if (roomPlaybackBridge.jamActive.value) {
             recoverJamAudio(error, mediaId)

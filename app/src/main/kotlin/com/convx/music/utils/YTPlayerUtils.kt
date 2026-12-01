@@ -671,6 +671,9 @@ object YTPlayerUtils {
         }
 
         val firstAttempt = resolvePlaybackData(videoId, playlistId, audioQuality, connectivityManager, preferAac)
+        // An explicit provider challenge requires action in the official service, not another client.
+        if (ProviderPlaybackDenied.find(firstAttempt.exceptionOrNull()) != null) return firstAttempt
+        firstAttempt.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
 
         // A geo-restricted video fails the same way on a retry — rotating a
         // guest session or re-attempting as-is can't fix a region block, so
@@ -835,6 +838,9 @@ object YTPlayerUtils {
         var mainPlayerResponse =
             YouTube.player(videoId, playlistId, MAIN_CLIENT, signatureTimestampFor(MAIN_CLIENT), poToken?.playerRequestPoToken).getOrThrow()
 
+        if (ProviderPlaybackDenied.isVerificationRequired(mainPlayerResponse.playabilityStatus.reason)) {
+            throw ProviderPlaybackDenied()
+        }
         var usedAgeRestrictedClient: YouTubeClient? = null
         val wasOriginallyAgeRestricted: Boolean
 
@@ -919,6 +925,9 @@ object YTPlayerUtils {
                     YouTube.player(videoId, playlistId, client, clientSigTimestamp, clientPoToken).getOrNull()
             }
 
+            if (ProviderPlaybackDenied.isVerificationRequired(streamPlayerResponse?.playabilityStatus?.reason)) {
+                throw ProviderPlaybackDenied()
+            }
             if (streamPlayerResponse?.playabilityStatus?.status == "OK") {
                 Timber.tag(logTag).d("Player response status OK for client: ${if (clientIndex == -1) MAIN_CLIENT.clientName else STREAM_FALLBACK_CLIENTS[clientIndex].clientName}")
                 PlaybackLogManager.log(PlaybackLogLevel.INFO, "Player response OK", if (clientIndex == -1) MAIN_CLIENT.clientName else STREAM_FALLBACK_CLIENTS[clientIndex].clientName)

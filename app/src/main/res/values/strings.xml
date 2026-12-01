@@ -792,4 +792,6 @@
     <string name="jam_audio_unavailable">Audio unavailable on this device. The party continues.</string>
     <string name="jam_locally_paused">Paused on this device</string>
     <string name="jam_retry_audio">Retry audio</string>
+    <string name="provider_verification_required">YouTube requires account verification. Open the official music service to continue.</string>
+    <string name="open_official_music">Open YouTube Music</string>
 </resources>
