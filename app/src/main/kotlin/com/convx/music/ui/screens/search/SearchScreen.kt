@@ -230,8 +230,15 @@ fun SearchScreen(
                 AppleSearchBrowse(
                     navController = navController,
                     contentPadding = PaddingValues(start = sideInset, top = titleTop, bottom = bottomPadding + 16.dp),
-                    header = { AppleSearchHeader(accountImageUrl, accountName, onAccountClick,
-                        horizontalInset = 0.dp, bottomInset = 2.dp) },
+                    header = {
+                        Column {
+                            AppleSearchHeader(accountImageUrl, accountName, onAccountClick,
+                                horizontalInset = 0.dp, bottomInset = 2.dp)
+                            androidx.compose.material3.TextButton(onClick = { navController.navigate("free_music") }) {
+                                Text("Música libre / Free music")
+                            }
+                        }
+                    },
                 )
             }
             TopFadeBlur(
@@ -247,6 +254,12 @@ fun SearchScreen(
             )
             val focusedTop = if (tabletLayout) statusTop + 10.dp else maxOf(statusTop, 58.dp)
             Column(Modifier.fillMaxSize().padding(top = focusedTop)) {
+                if (!localOnly) {
+                    androidx.compose.material3.TextButton(onClick = {
+                        keyboardController?.hide()
+                        navController.navigate("free_music")
+                    }) { Text("Música libre / Free music") }
+                }
                 if (navSearch.canToggleSource) {
                     SourceSwitch(
                         source = navSearch.searchSource,

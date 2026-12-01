@@ -125,6 +125,10 @@ fun NavGraphBuilder.navigationBuilder(
         HomeRoute(navController = navController, snackbarHostState = snackbarHostState)
     }
 
+    composable("free_music") {
+        com.convx.music.ui.screens.search.FreeMusicScreen(navController)
+    }
+
     composable(Screens.Search.route) {
         val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
         val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
