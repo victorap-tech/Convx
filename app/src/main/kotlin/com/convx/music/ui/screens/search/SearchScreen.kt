@@ -227,19 +227,11 @@ fun SearchScreen(
             // Frosted strip under the status bar once tiles scroll up into it.
             val browseHaze = remember { HazeState() }
             Box(Modifier.fillMaxSize().hazeSource(browseHaze)) {
-                AppleSearchBrowse(
-                    navController = navController,
-                    contentPadding = PaddingValues(start = sideInset, top = titleTop, bottom = bottomPadding + 16.dp),
-                    header = {
-                        Column {
-                            AppleSearchHeader(accountImageUrl, accountName, onAccountClick,
-                                horizontalInset = 0.dp, bottomInset = 2.dp)
-                            androidx.compose.material3.TextButton(onClick = { navController.navigate("free_music") }) {
-                                Text("Música libre / Free music")
-                            }
-                        }
-                    },
-                )
+                Column(Modifier.fillMaxSize().padding(top = titleTop, start = sideInset)) {
+                    AppleSearchHeader(accountImageUrl, accountName, onAccountClick,
+                        horizontalInset = 16.dp, bottomInset = 8.dp)
+                    AudiusResults(query = "", modifier = Modifier.weight(1f))
+                }
             }
             TopFadeBlur(
                 hazeState = browseHaze,
@@ -277,16 +269,7 @@ fun SearchScreen(
                             onDismiss = { },
                             pureBlack = pureBlack
                         )
-                        SearchSource.ONLINE -> OnlineSearchScreen(
-                            query = navSearch.query.text,
-                            onQueryChange = navSearch.onQueryChange,
-                            navController = navController,
-                            onSearch = { onSearchFromSuggestion(it) },
-                            onDismiss = { },
-                            pureBlack = pureBlack,
-                            contentColor = colors.label,
-                            referenceHistory = true,
-                        )
+                        SearchSource.ONLINE -> AudiusResults(query = navSearch.query.text)
                     }
                 }
             }

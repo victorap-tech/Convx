@@ -122,7 +122,11 @@ fun NavGraphBuilder.navigationBuilder(
     onAccountClick: () -> Unit = { navController.navigate(Screens.Settings.route) },
 ) {
     sharedComposable(Screens.Home.route) {
-        HomeRoute(navController = navController, snackbarHostState = snackbarHostState)
+        if (com.convx.music.LocalLocalOnlyMode.current) {
+            HomeRoute(navController = navController, snackbarHostState = snackbarHostState)
+        } else {
+            com.convx.music.ui.screens.search.AudiusHome(navController)
+        }
     }
 
     composable("free_music") {
@@ -266,7 +270,7 @@ fun NavGraphBuilder.navigationBuilder(
             fadeOut(Motion.appearExit())
         },
     ) {
-        com.convx.music.ui.theme.ForcedDarkScope { OnlineSearchResult(navController) }
+        com.convx.music.ui.screens.search.AudiusSearchPage(it.arguments?.getString("query").orEmpty(), navController)
     }
 
     sharedComposable(

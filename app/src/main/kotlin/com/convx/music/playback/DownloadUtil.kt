@@ -127,6 +127,7 @@ class DownloadUtil(
     }
 
     private fun queueAutoDownload(songId: String) {
+        if (com.convx.music.catalog.AudiusCatalog.isStreamUrl(songId)) return
         scope.launch {
             if (!appContext.dataStore.get(AutoDownloadOnLikeKey, false)) return@launch
             if (!autoDownloadRequests.add(songId)) return@launch

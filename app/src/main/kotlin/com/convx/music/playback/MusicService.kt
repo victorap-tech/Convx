@@ -230,6 +230,7 @@ import com.convx.music.utils.NetworkConnectivityObserver
 import com.convx.music.utils.ScrobbleManager
 import com.convx.music.utils.SyncUtils
 import com.convx.music.utils.YTPlayerUtils
+import com.convx.music.catalog.AudiusCatalog
 import com.convx.music.utils.ProviderPlaybackDenied
 import com.convx.music.constants.StopMusicOnTaskClearKey
 import com.convx.music.utils.dataStore
@@ -1278,7 +1279,7 @@ class MusicService :
                 forceStandardAudioMediaIds.clear()
                 forceAacAudioMediaIds.clear()
                 val mediaId = player.currentMediaItem?.mediaId ?: return@collect
-                if (mediaId.startsWith("content://") || mediaId.startsWith("file://")) return@collect
+                if (isDirectMediaSource(mediaId)) return@collect
                 crossfade?.onSkipRequested()
                 val position = player.currentPosition
                 val index = player.currentMediaItemIndex
@@ -2016,8 +2017,8 @@ class MusicService :
             } ?: return
             val duration = song?.song?.duration?.takeIf { it != -1 }
                 ?: mediaMetadata.duration.takeIf { it != -1 }
-                ?: (playbackData?.videoDetails ?: YTPlayerUtils.playerResponseForMetadata(mediaId)
-                    .getOrNull()?.videoDetails)?.lengthSeconds?.toInt()
+                ?: (if (isDirectMediaSource(mediaId)) null else (playbackData?.videoDetails ?: YTPlayerUtils.playerResponseForMetadata(mediaId)
+                    .getOrNull()?.videoDetails)?.lengthSeconds?.toInt())
                 ?: -1
             database.query {
                 if (song == null) insert(mediaMetadata.copy(duration = duration))
@@ -2037,7 +2038,7 @@ class MusicService :
                     }
                 }
             }
-            if (!database.hasRelatedSongs(mediaId)) {
+            if (!isDirectMediaSource(mediaId) && !database.hasRelatedSongs(mediaId)) {
                 val relatedEndpoint =
                     YouTube.next(WatchEndpoint(videoId = mediaId)).getOrNull()?.relatedEndpoint
                         ?: return
@@ -2159,6 +2160,7 @@ class MusicService :
 
         val currentIndex = player.currentMediaItemIndex
         val currentMediaId = currentMediaMetadata.id
+        if (isDirectMediaSource(currentMediaId)) return
         val requestVersion = queueRequestVersion
 
         scope.launch(SilentHandler) {
@@ -3109,6 +3111,12 @@ class MusicService :
         reportException(error)
 
         // Keep the player and its error visible; do not retry explicit access denials.
+        if (mediaId != null && AudiusCatalog.isStreamUrl(mediaId)) {
+            retryJob?.cancel()
+            player.pause()
+            Toast.makeText(this, "Audius: no se pudo reproducir esta pista. Probá otra o reintentá.", Toast.LENGTH_LONG).show()
+            return
+        }
         if (ProviderPlaybackDenied.find(error) != null) {
             retryJob?.cancel()
             waitingForNetworkConnection.value = false
@@ -3791,11 +3799,15 @@ class MusicService :
             // HLS has its own manifests, init sections and segments. Their URLs must
             // bypass the video-id resolver and keep separate cache keys.
             val adaptive = DefaultMediaSourceFactory(audioSourceBuilder.createCacheDataSource())
+            // Audius public streams use the provider's documented endpoint, without download/cache or YouTube resolution.
+            val audius = DefaultMediaSourceFactory(androidx.media3.datasource.DefaultHttpDataSource.Factory()
+                .setUserAgent("Convx-Audius/1.0").setConnectTimeoutMs(15_000).setReadTimeoutMs(20_000))
             return object : androidx.media3.exoplayer.source.MediaSource.Factory by progressive {
                 override fun createMediaSource(mediaItem: MediaItem): androidx.media3.exoplayer.source.MediaSource =
                     ResolvingMediaSource(mediaItem) {
                         val mediaId = mediaItem.mediaId
-                        if (isDirectMediaSource(mediaId)) return@ResolvingMediaSource progressive.createMediaSource(mediaItem)
+                        if (AudiusCatalog.isStreamUrl(mediaId)) return@ResolvingMediaSource audius.createMediaSource(mediaItem.buildUpon().setUri(mediaId).setMimeType("audio/mpeg").setCustomCacheKey(null).build())
+                         if (isDirectMediaSource(mediaId)) return@ResolvingMediaSource progressive.createMediaSource(mediaItem)
                         val key = effectiveCacheKey(mediaId)
                         if (!bypassCacheForQualityChange.contains(mediaId) &&
                             ((!roomPlaybackBridge.requiresJamYouTube && downloadCache.isCached(downloadKey(mediaId), 0, 1)) || playerCache.isCached(key, 0, CHUNK_LENGTH))) {
