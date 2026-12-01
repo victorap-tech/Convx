@@ -2,6 +2,8 @@ package com.convx.music.playback
 
 import android.os.Handler
 import android.os.Looper
+import com.convx.music.utils.PlaybackLogLevel
+import com.convx.music.utils.PlaybackLogManager
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
@@ -43,12 +45,23 @@ internal class ResolvingMediaSource(
         handler = playbackHandler
         val currentGeneration = ++generation
         error = null
+        // The playback looper enforces the deadline even if resolution blocks in I/O.
+        val deadline = Runnable {
+            if (currentGeneration == generation) {
+                generation++
+                error = IOException("Audio source preparation timed out after 60 seconds")
+                PlaybackLogManager.log(PlaybackLogLevel.ERROR, "Audio source preparation timed out", "60 seconds")
+                job?.cancel()
+            }
+        }
+        playbackHandler.postDelayed(deadline, 60_000L)
         job = CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 val source = resolve()
                 currentCoroutineContext().ensureActive()
                 playbackHandler.post {
                     if (currentGeneration == generation) {
+                        playbackHandler.removeCallbacks(deadline)
                         child = source
                         prepareChildSource(Unit, source)
                     }
@@ -58,6 +71,8 @@ internal class ResolvingMediaSource(
             } catch (e: Exception) {
                 playbackHandler.post {
                     if (currentGeneration == generation) {
+                        playbackHandler.removeCallbacks(deadline)
+                        PlaybackLogManager.log(PlaybackLogLevel.ERROR, "Audio source preparation failed", e.javaClass.simpleName)
                         error = if (e is IOException) e else IOException("Could not resolve playback source", e)
                     }
                 }

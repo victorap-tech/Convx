@@ -857,6 +857,7 @@ object YTPlayerUtils {
 
         var format: PlayerResponse.StreamingData.Format? = null
         var streamUrl: String? = null
+        var streamAccepted = false
         var streamExpiresInSeconds: Int? = null
         var streamPlayerResponse: PlayerResponse? = null
         var retryMainPlayerResponse: PlayerResponse? = if (usedAgeRestrictedClient != null) mainPlayerResponse else null
@@ -984,18 +985,15 @@ object YTPlayerUtils {
                 val urlHost = try { java.net.URL(streamUrl).host } catch (e: Exception) { "unknown" }
                 Timber.tag(logTag).d("Stream URL host: $urlHost, pot length: ${poToken?.streamingDataPoToken?.length ?: 0}")
 
-                if (clientIndex == STREAM_FALLBACK_CLIENTS.size - 1 || isPrivatelyOwnedTrack) {
-                    if (isPrivatelyOwnedTrack) {
-                        Timber.tag(logTag).d("Skipping validation for privately owned track: ${currentClient.clientName}")
-                    } else {
-                        Timber.tag(logTag).d("Using last fallback client without validation: ${STREAM_FALLBACK_CLIENTS[clientIndex].clientName}")
-                    }
-                    Timber.tag(TAG).i("Playback: client=${currentClient.clientName}, videoId=$videoId, private=$isPrivatelyOwnedTrack")
+                if (isPrivatelyOwnedTrack) {
+                    // Preserve the existing authenticated personal-upload behavior.
+                    streamAccepted = true
                     break@clientLoop
                 }
 
                 if (validateStatus(streamUrl, format?.contentLength)) {
                     Timber.tag(logTag).d("Stream validated successfully with client: ${currentClient.clientName}")
+                    streamAccepted = true
                     PlaybackLogManager.log(PlaybackLogLevel.INFO, "Stream validated", currentClient.clientName)
                     Timber.tag(TAG).i("Playback: client=${currentClient.clientName}, videoId=$videoId")
                     break@clientLoop
@@ -1021,7 +1019,10 @@ object YTPlayerUtils {
                             Timber.tag(logTag).e(e, "CipherDeobfuscator n-transform error")
                         }
 
-                        if (nTransformWorked) break@clientLoop
+                        if (nTransformWorked) {
+                            streamAccepted = true
+                            break@clientLoop
+                        }
                     }
                 }
                 }
@@ -1049,11 +1050,11 @@ object YTPlayerUtils {
             )
         }
 
-        if (format == null) {
+        if (!streamAccepted || format == null) {
             val status = streamPlayerResponse.playabilityStatus.status
             val reason = streamPlayerResponse.playabilityStatus.reason
             val detail = buildString {
-                append("No playable audio source was returned")
+                append("No validated audio source was returned")
                 if (!status.isNullOrBlank()) append(" (status: $status)")
                 if (!reason.isNullOrBlank()) append(": $reason")
             }
